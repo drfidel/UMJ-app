@@ -1,0 +1,156 @@
+rules_version = '2';
+
+// Firebase Cloud Storage Security Rules for Uganda Medical Journal (UMJ)
+// Bucket: myfirebasae-e35f2.firebasestorage.app
+// Deploy via Firebase Console (Storage -> Rules) or: firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasUserDoc() {
+      return isAuthenticated() &&
+             firestore.exists(/databases/ai-studio-ugandamedicaljou-591f4eb5-dde8-4033-9b92-f8c077039e19/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return hasUserDoc()
+        ? firestore.get(/databases/ai-studio-ugandamedicaljou-591f4eb5-dde8-4033-9b92-f8c077039e19/documents/users/$(request.auth.uid)).data.role
+        : '';
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == 'akiyofidel@gmail.com' ||
+        userRole() == 'admin'
+      );
+    }
+
+    function isEditorialStaff() {
+      return isAuthenticated() && (
+        isAdmin() ||
+        userRole() in ['editor', 'admin']
+      );
+    }
+
+    function isReviewer() {
+      return isAuthenticated() && userRole() == 'reviewer';
+    }
+
+    function hasSubscriberAccess() {
+      return isAuthenticated() && (
+        isEditorialStaff() ||
+        userRole() in ['subscribed_reader', 'institutional', 'author', 'reviewer']
+      );
+    }
+
+    function isDocumentType() {
+      return request.resource.contentType.matches('application/pdf') ||
+             request.resource.contentType.matches('application/msword') ||
+             request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    }
+
+    function isSupplementaryType() {
+      return isDocumentType() ||
+             request.resource.contentType.matches('image/.*') ||
+             request.resource.contentType.matches('text/csv') ||
+             request.resource.contentType.matches('application/zip') ||
+             request.resource.contentType.matches('application/x-zip-compressed') ||
+             request.resource.contentType.matches('application/vnd.ms-excel') ||
+             request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
+    function isImageType() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|gif|svg\\+xml)');
+    }
+
+    // 1. Private Manuscript Submissions & Versioned Revisions (Max 10 MB)
+    match /manuscripts/{userId}/{submissionId}/{version}/{fileName} {
+      allow read: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        isEditorialStaff() ||
+        isReviewer()
+      );
+      allow write: if isAuthenticated() &&
+                   (request.auth.uid == userId || isEditorialStaff()) &&
+                   request.resource.size <= 10 * 1024 * 1024 &&
+                   isDocumentType();
+      allow delete: if isEditorialStaff() || (isAuthenticated() && request.auth.uid == userId);
+    }
+
+    // 2. Supplementary Figures, Datasets, and Ethics/IRB Documents (Max 20 MB)
+    match /supplementary/{userId}/{submissionId}/{fileName} {
+      allow read: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        isEditorialStaff() ||
+        isReviewer()
+      );
+      allow write: if isAuthenticated() &&
+                   (request.auth.uid == userId || isEditorialStaff()) &&
+                   request.resource.size <= 20 * 1024 * 1024 &&
+                   isSupplementaryType();
+      allow delete: if isEditorialStaff() || (isAuthenticated() && request.auth.uid == userId);
+    }
+
+    // 3. Published Open Access Articles (Public read; Editorial write, Max 25 MB)
+    match /articles/open_access/{articleId}/{fileName} {
+      allow read: if true;
+      allow write: if isEditorialStaff() &&
+                   request.resource.size <= 25 * 1024 * 1024 &&
+                   isSupplementaryType();
+      allow delete: if isEditorialStaff();
+    }
+
+    // 4. Published Subscription Articles (Subscriber & Staff read only; Editorial write, Max 25 MB)
+    match /articles/subscription/{articleId}/{fileName} {
+      allow read: if hasSubscriberAccess();
+      allow write: if isEditorialStaff() &&
+                   request.resource.size <= 25 * 1024 * 1024 &&
+                   isSupplementaryType();
+      allow delete: if isEditorialStaff();
+    }
+
+    // 5. Profile Avatars & Event Banners (Firebase Cloud Storage)
+    match /media/avatars/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isAuthenticated() &&
+                   (request.auth.uid == userId || isEditorialStaff()) &&
+                   request.resource.size <= 5 * 1024 * 1024 &&
+                   isImageType();
+      allow delete: if isEditorialStaff() || (isAuthenticated() && request.auth.uid == userId);
+    }
+
+    match /media/events/{eventId}/{fileName} {
+      allow read: if true;
+      allow write: if isEditorialStaff() &&
+                   request.resource.size <= 8 * 1024 * 1024 &&
+                   isImageType();
+      allow delete: if isEditorialStaff();
+    }
+
+    // 6. Website Branding, Hero Banners, Social Share Images, & Issue Covers (Public read; Editorial write, Max 10 MB)
+    match /site_assets/{slotKey}/{fileName} {
+      allow read: if true;
+      allow write: if isEditorialStaff() &&
+                   request.resource.size <= 10 * 1024 * 1024 &&
+                   isImageType();
+      allow delete: if isEditorialStaff();
+    }
+
+    // 7. Downloadable Manuscript Templates (Word DOCX, LaTeX ZIP) (Public read; Editorial write, Max 20 MB)
+    match /templates/{slotKey}/{fileName} {
+      allow read: if true;
+      allow write: if isEditorialStaff() &&
+                   request.resource.size <= 20 * 1024 * 1024 &&
+                   isSupplementaryType();
+      allow delete: if isEditorialStaff();
+    }
+
+    // Default deny for all unmatched paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

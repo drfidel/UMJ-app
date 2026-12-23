@@ -2,8 +2,10 @@ import { Link } from 'react-router-dom';
 import { buttonVariants } from '@/components/ui/button';
 import { ArrowRight, Download } from 'lucide-react';
 import SEO from '@/components/SEO';
+import { useSiteAssets } from '@/lib/SiteAssetsContext';
 
 export default function AuthorGuidelines() {
+  const { getAssetUrl } = useSiteAssets();
   return (
     <div className="bg-background min-h-screen py-12">
       <SEO
@@ -88,15 +90,19 @@ export default function AuthorGuidelines() {
             </ul>
             <div className="flex flex-wrap gap-3 pt-4 border-t border-border">
               <a
-                href="/templates/UMAJ_Manuscript_Template.docx"
-                download
+                href={getAssetUrl('template_word_docx')}
+                target="_blank"
+                rel="noopener noreferrer"
+                download="UMAJ_Manuscript_Template.docx"
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
                 <Download className="mr-2 h-4 w-4" /> Download Word Template (.docx)
               </a>
               <a
-                href="/templates/UMAJ_LaTeX_Template.zip"
-                download
+                href={getAssetUrl('template_latex_zip')}
+                target="_blank"
+                rel="noopener noreferrer"
+                download="UMAJ_LaTeX_Template.zip"
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
                 <Download className="mr-2 h-4 w-4" /> Download LaTeX Template (.zip)

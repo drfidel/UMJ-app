@@ -2,7 +2,7 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "A user of the UMAJ platform (Author, Reviewer, or Admin).",
+      "description": "A user of the UMAJ platform (Author, Reviewer, Editor, Reader, or Admin).",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID" },
@@ -12,6 +12,11 @@
         "role": { "type": "string", "enum": ["author", "reviewer", "editor", "admin", "subscribed_reader", "unsubscribed_reader", "institutional"] },
         "affiliation": { "type": "string", "description": "Institution or hospital" },
         "specialties": { "type": "array", "items": { "type": "string" }, "description": "Medical specialties for reviewers" },
+        "orcid": { "type": "string", "description": "ORCID researcher identifier" },
+        "isUnavailable": { "type": "boolean" },
+        "unavailableDate": { "type": "string" },
+        "bookmarkedArticles": { "type": "array", "items": { "type": "string" } },
+        "registeredEvents": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "displayName", "role", "createdAt"]
@@ -27,6 +32,10 @@
         "authors": { "type": "array", "items": { "type": "string" }, "description": "List of author names" },
         "keywords": { "type": "array", "items": { "type": "string" } },
         "pdfUrl": { "type": "string", "format": "uri" },
+        "pdfStoragePath": { "type": "string" },
+        "pdfFileName": { "type": "string" },
+        "pdfFileSize": { "type": "number" },
+        "supplementaryFiles": { "type": "array", "items": { "type": "object" } },
         "doi": { "type": "string" },
         "volume": { "type": "number" },
         "issue": { "type": "number" },
@@ -61,7 +70,7 @@
     },
     "Submission": {
       "title": "Submission",
-      "description": "A manuscript submitted for review.",
+      "description": "A manuscript submitted for peer review, including revision version history and supplementary files.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -70,8 +79,16 @@
         "abstract": { "type": "string" },
         "coAuthors": { "type": "array", "items": { "type": "string" } },
         "keywords": { "type": "array", "items": { "type": "string" } },
+        "specialty": { "type": "string" },
+        "coverLetter": { "type": "string" },
         "fileUrl": { "type": "string", "format": "uri" },
+        "fileName": { "type": "string" },
+        "fileSize": { "type": "number" },
+        "storagePath": { "type": "string" },
+        "versions": { "type": "array", "items": { "type": "object" }, "description": "Revision version history" },
+        "supplementaryFiles": { "type": "array", "items": { "type": "object" }, "description": "Figures, datasets, ethics approvals" },
         "status": { "type": "string", "enum": ["submitted", "under_review", "accepted", "rejected", "revision_requested"] },
+        "editorFeedback": { "type": "string" },
         "submittedAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -92,6 +109,74 @@
         "completedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "submissionId", "reviewerUid", "status", "assignedAt"]
+    },
+    "FileAsset": {
+      "title": "FileAsset",
+      "description": "Metadata registry for all files and website assets stored in Firebase Cloud Storage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fileName": { "type": "string" },
+        "originalName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "sizeBytes": { "type": "number" },
+        "provider": { "type": "string", "enum": ["firebase"] },
+        "category": {
+          "type": "string",
+          "enum": [
+            "site_branding",
+            "site_banner",
+            "template",
+            "manuscript",
+            "published_pdf",
+            "supplementary_figure",
+            "supplementary_dataset",
+            "ethics_approval",
+            "avatar",
+            "event_banner"
+          ]
+        },
+        "accessTier": { "type": "string", "enum": ["public", "open_access", "subscription", "private"] },
+        "downloadUrl": { "type": "string", "format": "uri" },
+        "storagePath": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "linkedEntityType": { "type": "string", "enum": ["site", "submission", "article", "user", "event", "library"] },
+        "linkedEntityId": { "type": "string" },
+        "versionNumber": { "type": "number" },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fileName", "originalName", "mimeType", "sizeBytes", "provider", "category", "accessTier", "downloadUrl", "storagePath", "ownerUid", "uploadedAt"]
+    },
+    "SiteAsset": {
+      "title": "SiteAsset",
+      "description": "Active Firebase Cloud Storage URL and metadata for a public website asset slot (hero banner, logo, issue cover, OG image, or manuscript template).",
+      "type": "object",
+      "properties": {
+        "slotKey": {
+          "type": "string",
+          "enum": [
+            "journal_logo",
+            "hero_cover",
+            "research_banner",
+            "og_share_image",
+            "archive_featured_cover",
+            "template_word_docx",
+            "template_latex_zip"
+          ]
+        },
+        "label": { "type": "string" },
+        "category": { "type": "string", "enum": ["site_branding", "site_banner", "template"] },
+        "downloadUrl": { "type": "string", "format": "uri" },
+        "storagePath": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "sizeBytes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" }
+      },
+      "required": ["slotKey", "label", "category", "downloadUrl", "storagePath", "fileName", "mimeType", "sizeBytes", "updatedAt", "updatedByUid"]
     }
   },
   "firestore": {
@@ -105,11 +190,19 @@
     },
     "submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/Submission" },
-      "description": "Manuscripts submitted by authors."
+      "description": "Manuscripts submitted by authors with version history and supplements."
     },
     "reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/Review" },
       "description": "Peer reviews assigned to reviewers."
+    },
+    "file_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/FileAsset" },
+      "description": "Unified catalog of all Firebase Cloud Storage media, document, and website asset uploads."
+    },
+    "site_assets/{slotKey}": {
+      "schema": { "$ref": "#/entities/SiteAsset" },
+      "description": "Public registry mapping website branding, banners, and manuscript template slots to Firebase Storage URLs."
     }
   }
 }

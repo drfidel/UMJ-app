@@ -14,12 +14,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { FileText, Clock, CheckCircle, XCircle, AlertCircle, Eye, BookOpen, MessageSquare, Users, BarChart3, Search, Check, AlertTriangle, Flag, ShieldCheck, ShieldAlert, Star, Award, TrendingUp, Calendar, ArrowUp, ArrowDown, ArrowUpDown, Bookmark, Save, Trash2, Library, Plus, ExternalLink, Edit, Lock, Unlock, GraduationCap } from 'lucide-react';
+import { FileText, Clock, CheckCircle, XCircle, AlertCircle, Eye, BookOpen, MessageSquare, Users, BarChart3, Search, Check, AlertTriangle, Flag, ShieldCheck, ShieldAlert, Star, Award, TrendingUp, Calendar, ArrowUp, ArrowDown, ArrowUpDown, Bookmark, Save, Trash2, Library, Plus, ExternalLink, Edit, Lock, Unlock, GraduationCap, History, Paperclip, Download, Upload, HardDrive, Cloud, Image as ImageIcon } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer, ComposedChart } from 'recharts';
 import { QRCodeSVG } from 'qrcode.react';
 import QRScanner from '@/components/QRScanner';
+import FileStorageManager from '@/components/FileStorageManager';
+import FileUploadDropzone from '@/components/FileUploadDropzone';
+import {
+  FileAssetRecord,
+  DEMO_FILE_ASSETS,
+  formatFileSize,
+} from '@/lib/storageService';
 import { ScanLine } from 'lucide-react';
 import {
   MEDICAL_SPECIALTIES,
@@ -193,6 +200,12 @@ export default function Dashboard() {
   const [publishSpecialty, setPublishSpecialty] = useState('General Medicine');
   const [publishKeywords, setPublishKeywords] = useState('');
   const [publishPdfUrl, setPublishPdfUrl] = useState('');
+  const [publishPdfStoragePath, setPublishPdfStoragePath] = useState('');
+  const [publishPdfFileName, setPublishPdfFileName] = useState('');
+  const [publishPdfFileSize, setPublishPdfFileSize] = useState<number>(0);
+  const [publishPdfInputMode, setPublishPdfInputMode] = useState<'upload' | 'library' | 'url'>('upload');
+  const [publishSupplementaryFiles, setPublishSupplementaryFiles] = useState<any[]>([]);
+  const [libraryAssets, setLibraryAssets] = useState<FileAssetRecord[]>(DEMO_FILE_ASSETS);
   const [publishVolume, setPublishVolume] = useState('46');
   const [publishIssue, setPublishIssue] = useState('2');
   const [publishDoi, setPublishDoi] = useState('');
@@ -264,11 +277,16 @@ export default function Dashboard() {
   
   const [newsEvents, setNewsEvents] = useState<any[]>([]);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventDate, setNewEventDate] = useState('');
   const [newEventLocation, setNewEventLocation] = useState('');
   const [newEventType, setNewEventType] = useState('Conference');
+  const [newEventDescription, setNewEventDescription] = useState('');
+  const [newEventImageUrl, setNewEventImageUrl] = useState('');
   const [isSavingEvent, setIsSavingEvent] = useState(false);
+  const [deleteEventTarget, setDeleteEventTarget] = useState<any | null>(null);
+  const [isDeletingEvent, setIsDeletingEvent] = useState(false);
 
   const isStaff = profile?.role === 'admin' || profile?.role === 'editor';
   const isEditorBoard = profile?.role === 'editor' || profile?.role === 'admin';
@@ -711,58 +729,129 @@ export default function Dashboard() {
     }
   };
 
-  const handleAddEvent = async () => {
+  const resetEventForm = () => {
+    setEditingEventId(null);
+    setNewEventTitle('');
+    setNewEventDate('');
+    setNewEventLocation('');
+    setNewEventType('Conference');
+    setNewEventDescription('');
+    setNewEventImageUrl('');
+  };
+
+  const handleOpenAddEventModal = () => {
+    resetEventForm();
+    setIsAddEventModalOpen(true);
+  };
+
+  const handleOpenEditEventModal = (evt: any) => {
+    setEditingEventId(String(evt.id));
+    setNewEventTitle(evt.title || '');
+    setNewEventDate(evt.date || '');
+    setNewEventLocation(evt.location || '');
+    setNewEventType(evt.type || 'Conference');
+    setNewEventDescription(evt.description || '');
+    setNewEventImageUrl(evt.imageUrl || '');
+    setIsAddEventModalOpen(true);
+  };
+
+  const handleSaveEvent = async () => {
     if (!newEventTitle.trim() || !newEventDate.trim() || !newEventLocation.trim()) {
       toast.error('Please fill in all required fields');
       return;
     }
 
+    const isEditing = Boolean(editingEventId);
     setIsSavingEvent(true);
     try {
+      const baseEventFields = {
+        title: newEventTitle.trim(),
+        date: newEventDate.trim(),
+        location: newEventLocation.trim(),
+        type: newEventType,
+        description: newEventDescription.trim(),
+        imageUrl: newEventImageUrl.trim(),
+      };
+
       if (isDemoMode) {
         setTimeout(() => {
-          const newEvent = {
-            id: `event-${Date.now()}`,
-            title: newEventTitle,
-            date: newEventDate,
-            location: newEventLocation,
-            type: newEventType,
-          };
-          setNewsEvents(prev => [...prev, newEvent]);
+          if (isEditing && editingEventId) {
+            setNewsEvents(prev =>
+              prev.map(evt =>
+                String(evt.id) === editingEventId
+                  ? { ...evt, ...baseEventFields, updatedAt: new Date().toISOString() }
+                  : evt
+              )
+            );
+            toast.success('Event updated successfully (Demo Mode)');
+          } else {
+            const newEvent = {
+              id: `event-${Date.now()}`,
+              ...baseEventFields,
+              createdAt: new Date().toISOString(),
+            };
+            setNewsEvents(prev => [newEvent, ...prev]);
+            toast.success('Event added successfully (Demo Mode)');
+          }
           setIsSavingEvent(false);
           setIsAddEventModalOpen(false);
-          setNewEventTitle('');
-          setNewEventDate('');
-          setNewEventLocation('');
-          setNewEventType('Conference');
-          toast.success('Event added successfully (Demo Mode)');
-        }, 500);
+          resetEventForm();
+        }, 400);
         return;
       }
 
-      const newEventRef = doc(collection(db, 'events'));
-      const eventData = {
-        title: newEventTitle,
-        date: newEventDate,
-        location: newEventLocation,
-        type: newEventType,
-        createdAt: new Date().toISOString()
-      };
-      
-      await setDoc(newEventRef, eventData);
-      
-      setNewsEvents(prev => [...prev, { id: newEventRef.id, ...eventData }]);
+      if (isEditing && editingEventId) {
+        const eventRef = doc(db, 'events', editingEventId);
+        const existingEvt = newsEvents.find(e => String(e.id) === editingEventId);
+        const updatedPayload = {
+          ...baseEventFields,
+          createdAt: existingEvt?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        await setDoc(eventRef, updatedPayload, { merge: true });
+        setNewsEvents(prev =>
+          prev.map(evt =>
+            String(evt.id) === editingEventId ? { ...evt, ...updatedPayload } : evt
+          )
+        );
+        toast.success('Event updated successfully');
+      } else {
+        const newEventRef = doc(collection(db, 'events'));
+        const eventData = {
+          ...baseEventFields,
+          createdAt: new Date().toISOString(),
+        };
+        await setDoc(newEventRef, eventData);
+        setNewsEvents(prev => [{ id: newEventRef.id, ...eventData }, ...prev]);
+        toast.success('Event published successfully');
+      }
+
       setIsAddEventModalOpen(false);
-      setNewEventTitle('');
-      setNewEventDate('');
-      setNewEventLocation('');
-      setNewEventType('Conference');
-      toast.success('Event published successfully');
+      resetEventForm();
     } catch (error) {
-      console.error('Error adding event:', error);
-      toast.error('Failed to add event');
+      console.error('Error saving event:', error);
+      toast.error(isEditing ? 'Failed to update event' : 'Failed to add event');
     } finally {
       if (!isDemoMode) setIsSavingEvent(false);
+    }
+  };
+
+  const handleConfirmDeleteEvent = async () => {
+    if (!deleteEventTarget) return;
+    const targetId = String(deleteEventTarget.id);
+    setIsDeletingEvent(true);
+    try {
+      if (!isDemoMode) {
+        await deleteDoc(doc(db, 'events', targetId));
+      }
+      setNewsEvents(prev => prev.filter(evt => String(evt.id) !== targetId));
+      setDeleteEventTarget(null);
+      toast.success(isDemoMode ? 'Event deleted (Demo Mode)' : 'Event deleted successfully');
+    } catch (error) {
+      console.error('Error deleting event:', error);
+      toast.error('Failed to delete event');
+    } finally {
+      setIsDeletingEvent(false);
     }
   };
 
@@ -1096,6 +1185,11 @@ export default function Dashboard() {
       ? rawUrl
       : `https://umaj.ug/articles/${submission.id}.pdf`;
     setPublishPdfUrl(validHttpUrl);
+    setPublishPdfStoragePath(submission.storagePath || '');
+    setPublishPdfFileName(submission.fileName || '');
+    setPublishPdfFileSize(submission.fileSize || 0);
+    setPublishPdfInputMode(submission.fileUrl ? 'url' : 'upload');
+    setPublishSupplementaryFiles(Array.isArray(submission.supplementaryFiles) ? submission.supplementaryFiles : []);
     setPublishVolume('46');
     setPublishIssue('2');
     setPublishDoi(`10.1234/umaj.${new Date().getFullYear()}.46.2.${submission.id.substring(0, 6)}`);
@@ -1118,7 +1212,12 @@ export default function Dashboard() {
     setPublishAuthors(profile?.displayName || '');
     setPublishSpecialty('General Medicine');
     setPublishKeywords('');
-    setPublishPdfUrl(`https://umaj.ug/articles/${year}-${randomSuffix.toLowerCase()}.pdf`);
+    setPublishPdfUrl('');
+    setPublishPdfStoragePath('');
+    setPublishPdfFileName('');
+    setPublishPdfFileSize(0);
+    setPublishPdfInputMode('upload');
+    setPublishSupplementaryFiles([]);
     setPublishVolume('46');
     setPublishIssue('2');
     setPublishDoi(`10.1234/umaj.${year}.46.2.${randomSuffix}`);
@@ -1140,6 +1239,11 @@ export default function Dashboard() {
     setPublishSpecialty(article.specialty || 'General Medicine');
     setPublishKeywords(Array.isArray(article.keywords) ? article.keywords.join(', ') : '');
     setPublishPdfUrl(article.pdfUrl || `https://umaj.ug/articles/${article.id}.pdf`);
+    setPublishPdfStoragePath(article.pdfStoragePath || '');
+    setPublishPdfFileName(article.pdfFileName || '');
+    setPublishPdfFileSize(article.pdfFileSize || 0);
+    setPublishPdfInputMode('upload');
+    setPublishSupplementaryFiles(Array.isArray(article.supplementaryFiles) ? article.supplementaryFiles : []);
     setPublishVolume(String(article.volume || '46'));
     setPublishIssue(String(article.issue || '2'));
     setPublishDoi(article.doi || '');
@@ -1171,7 +1275,7 @@ export default function Dashboard() {
     }
 
     if (!/^https?:\/\/.+/i.test(normalizedPdfUrl)) {
-      toast.error('PDF URL must start with https:// or http://');
+      toast.error('Please upload a typeset PDF or provide a valid https:// PDF URL');
       return;
     }
 
@@ -1194,6 +1298,10 @@ export default function Dashboard() {
       authors: authorsList.slice(0, 50),
       keywords: keywordsList,
       pdfUrl: normalizedPdfUrl,
+      ...(publishPdfStoragePath ? { pdfStoragePath: publishPdfStoragePath.slice(0, 490) } : {}),
+      ...(publishPdfFileName ? { pdfFileName: publishPdfFileName.slice(0, 240) } : {}),
+      ...(publishPdfFileSize > 0 ? { pdfFileSize: publishPdfFileSize } : {}),
+      ...(publishSupplementaryFiles.length > 0 ? { supplementaryFiles: publishSupplementaryFiles.slice(0, 25) } : {}),
       doi: publishDoi.trim().slice(0, 95) || `10.1234/umaj.${new Date().getFullYear()}.${volNum}.${issNum}`,
       volume: volNum,
       issue: issNum,
@@ -1465,6 +1573,9 @@ export default function Dashboard() {
             )}
             {isStaff && (
               <TabsTrigger value="admin">Admin Panel</TabsTrigger>
+            )}
+            {isStaff && (
+              <TabsTrigger value="file-storage">File Storage</TabsTrigger>
             )}
             {isEditorBoard && (
               <TabsTrigger value="editor-tasks">Editorial Tasks</TabsTrigger>
@@ -2890,7 +3001,9 @@ export default function Dashboard() {
                   <Button variant="outline" onClick={() => setIsScannerOpen(true)}>
                     <ScanLine className="mr-2 h-4 w-4" /> Scan Tickets
                   </Button>
-                  <Button onClick={() => setIsAddEventModalOpen(true)}>Add Event</Button>
+                  <Button onClick={handleOpenAddEventModal}>
+                    <Plus className="mr-1.5 h-4 w-4" /> Add Event
+                  </Button>
                 </div>
               </div>
 
@@ -2907,15 +3020,62 @@ export default function Dashboard() {
                           <TableHead>Title</TableHead>
                           <TableHead>Date</TableHead>
                           <TableHead>Location</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {newsEvents.map((evt) => (
                           <TableRow key={evt.id}>
                             <TableCell><span className="text-xs font-semibold text-primary uppercase">{evt.type}</span></TableCell>
-                            <TableCell className="font-medium text-foreground">{evt.title}</TableCell>
+                            <TableCell className="font-medium text-foreground">
+                              <div className="flex items-center gap-3">
+                                {evt.imageUrl && (
+                                  <img
+                                    src={evt.imageUrl}
+                                    alt={evt.title}
+                                    className="h-9 w-14 rounded object-cover border border-border shrink-0"
+                                  />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-medium text-foreground truncate max-w-[260px]">{evt.title}</p>
+                                  {evt.description && (
+                                    <p className="text-xs text-muted-foreground truncate max-w-[260px]">
+                                      {evt.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
                             <TableCell className="text-muted-foreground tabular-nums">{evt.date}</TableCell>
                             <TableCell className="text-muted-foreground">{evt.location}</TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <Link
+                                  to={`/events/${evt.id}`}
+                                  className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                                  title="View event page"
+                                >
+                                  <ExternalLink className="h-4 w-4" />
+                                </Link>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Edit event"
+                                  onClick={() => handleOpenEditEventModal(evt)}
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-muted-foreground hover:text-destructive"
+                                  title="Delete event"
+                                  onClick={() => setDeleteEventTarget(evt)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -2929,15 +3089,21 @@ export default function Dashboard() {
               </Card>
             </TabsContent>
           )}
+
+          {isStaff && (
+            <TabsContent value="file-storage">
+              <FileStorageManager onAssetsUpdated={setLibraryAssets} />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
       <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
-        <DialogContent className="sm:max-w-[600px]">
+        <DialogContent className="sm:max-w-[660px] max-h-[88vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Submission Details</DialogTitle>
+            <DialogTitle className="font-editorial text-xl">Submission Details &amp; Version History</DialogTitle>
             <DialogDescription>
-              Review the status and feedback for your manuscript.
+              Review manuscript status, revision versions, supplementary attachments, and editorial feedback.
             </DialogDescription>
           </DialogHeader>
           
@@ -2967,6 +3133,136 @@ export default function Dashboard() {
                   </p>
                 </div>
               )}
+
+              {/* Manuscript Revision Version History */}
+              <div className="space-y-2.5">
+                <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-primary" />
+                  Manuscript Revision History
+                </h4>
+                {(() => {
+                  const versions =
+                    Array.isArray(selectedSubmission.versions) && selectedSubmission.versions.length > 0
+                      ? [...selectedSubmission.versions].sort((a, b) => (b.versionNumber || 1) - (a.versionNumber || 1))
+                      : selectedSubmission.fileUrl
+                      ? [
+                          {
+                            versionNumber: 1,
+                            fileUrl: selectedSubmission.fileUrl,
+                            fileName: selectedSubmission.fileName || 'manuscript_v1.pdf',
+                            fileSize: selectedSubmission.fileSize || 0,
+                            uploadedAt: selectedSubmission.submittedAt,
+                            revisionNote: 'Initial manuscript upload',
+                          },
+                        ]
+                      : [];
+
+                  if (versions.length === 0) {
+                    return (
+                      <p className="text-xs text-muted-foreground italic">
+                        No uploaded manuscript file linked yet.
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <div className="divide-y divide-border rounded-lg border border-border bg-muted/20">
+                      {versions.map((ver: any, idx: number) => (
+                        <div
+                          key={`${ver.versionNumber}-${idx}`}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-semibold text-primary">
+                                v{ver.versionNumber || 1}
+                              </span>
+                              {idx === 0 && (
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                                  Latest
+                                </span>
+                              )}
+                              <span className="text-sm font-medium text-foreground truncate">
+                                {ver.fileName || 'manuscript.pdf'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                              {ver.uploadedAt && (
+                                <span className="tabular-nums">
+                                  {format(new Date(ver.uploadedAt), 'MMM d, yyyy')}
+                                </span>
+                              )}
+                              {ver.fileSize > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-mono">{formatFileSize(ver.fileSize)}</span>
+                                </>
+                              )}
+                            </div>
+                            {ver.revisionNote && (
+                              <p className="text-xs text-muted-foreground mt-1">
+                                {ver.revisionNote}
+                              </p>
+                            )}
+                          </div>
+                          {ver.fileUrl && /^https?:\/\//i.test(ver.fileUrl) && (
+                            <a
+                              href={ver.fileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                            >
+                              <Download className="w-3.5 h-3.5 mr-1.5" />
+                              Download
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Supplementary Files */}
+              {Array.isArray(selectedSubmission.supplementaryFiles) &&
+                selectedSubmission.supplementaryFiles.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                      <Paperclip className="w-4 h-4 text-primary" />
+                      Supplementary Files ({selectedSubmission.supplementaryFiles.length})
+                    </h4>
+                    <div className="divide-y divide-border rounded-lg border border-border bg-muted/20">
+                      {selectedSubmission.supplementaryFiles.map((sf: any) => (
+                        <div
+                          key={sf.id}
+                          className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-medium text-foreground truncate">{sf.label || sf.fileName}</p>
+                            <p className="text-xs text-muted-foreground flex items-center gap-2">
+                              <span className="capitalize">{sf.type}</span>
+                              <span>·</span>
+                              <span className="font-mono">{formatFileSize(sf.fileSize || 0)}</span>
+                              <span>·</span>
+                              <span className="capitalize">{sf.provider || 'firebase'}</span>
+                            </p>
+                          </div>
+                          {sf.fileUrl && (
+                            <a
+                              href={sf.fileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                              Open
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
               {selectedSubmission.editorFeedback && (
                 <div>
@@ -3529,26 +3825,141 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="publish-keywords">Keywords (comma-separated)</Label>
-                <Input
-                  id="publish-keywords"
-                  value={publishKeywords}
-                  onChange={(e) => setPublishKeywords(e.target.value)}
-                  placeholder="Malaria, Public Health, Uganda"
-                />
+            <div className="space-y-1.5">
+              <Label htmlFor="publish-keywords">Keywords (comma-separated)</Label>
+              <Input
+                id="publish-keywords"
+                value={publishKeywords}
+                onChange={(e) => setPublishKeywords(e.target.value)}
+                placeholder="Malaria, Public Health, Uganda"
+              />
+            </div>
+
+            {/* Typeset PDF Upload / Library Picker / External URL */}
+            <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="font-semibold text-foreground">
+                  Published Article PDF *
+                </Label>
+                <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setPublishPdfInputMode('upload')}
+                    className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                      publishPdfInputMode === 'upload'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Upload PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPublishPdfInputMode('library')}
+                    className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                      publishPdfInputMode === 'library'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    File Library
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPublishPdfInputMode('url')}
+                    className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                      publishPdfInputMode === 'url'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    HTTPS URL
+                  </button>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="publish-pdf">Manuscript PDF URL *</Label>
+
+              {publishPdfInputMode === 'upload' && user && (
+                <FileUploadDropzone
+                  compact
+                  label={`Typeset PDF (${publishAccessType === 'open_access' ? 'Open Access Bucket' : 'Subscription-Protected Bucket'})`}
+                  helperText={`PDF only · Max 25 MB · Stored in articles/${publishAccessType === 'open_access' ? 'open_access' : 'subscription'}/`}
+                  acceptExtensions={['.pdf']}
+                  acceptMimeTypes={['application/pdf']}
+                  maxSizeMB={25}
+                  autoUpload
+                  existingFileName={publishPdfFileName || (publishPdfUrl ? 'Current linked PDF' : undefined)}
+                  uploadOptions={{
+                    category: 'published_pdf',
+                    accessTier: publishAccessType,
+                    ownerUid: user.uid,
+                    ownerName: profile?.displayName || user.email || 'Editorial Staff',
+                    linkedEntityType: 'article',
+                    linkedEntityId: editingArticleId || submissionToPublish?.id || `art-${Date.now()}`,
+                    isDemoMode,
+                  }}
+                  onUploaded={(asset) => {
+                    setPublishPdfUrl(asset.downloadUrl);
+                    setPublishPdfStoragePath(asset.storagePath);
+                    setPublishPdfFileName(asset.originalName);
+                    setPublishPdfFileSize(asset.sizeBytes);
+                    setLibraryAssets((prev) => [asset, ...prev]);
+                  }}
+                />
+              )}
+
+              {publishPdfInputMode === 'library' && (
+                <div className="space-y-2">
+                  <Select
+                    value={publishPdfUrl}
+                    onValueChange={(url) => {
+                      if (!url) return;
+                      const found = libraryAssets.find((a) => a.downloadUrl === url);
+                      setPublishPdfUrl(url);
+                      setPublishPdfStoragePath(found?.storagePath || '');
+                      setPublishPdfFileName(found?.originalName || '');
+                      setPublishPdfFileSize(found?.sizeBytes || 0);
+                    }}
+                  >
+                    <SelectTrigger className="bg-background">
+                      <SelectValue placeholder="Choose a PDF or manuscript from File Storage..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {libraryAssets
+                        .filter((a) => a.mimeType === 'application/pdf' || a.category === 'published_pdf' || a.category === 'manuscript')
+                        .map((a) => (
+                          <SelectItem key={a.id} value={a.downloadUrl}>
+                            {a.originalName} ({formatFileSize(a.sizeBytes)})
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Reuse an uploaded manuscript or typeset PDF already cataloged in File Storage.
+                  </p>
+                </div>
+              )}
+
+              {publishPdfInputMode === 'url' && (
                 <Input
                   id="publish-pdf"
                   type="url"
                   value={publishPdfUrl}
                   onChange={(e) => setPublishPdfUrl(e.target.value)}
                   placeholder="https://umaj.ug/articles/article.pdf"
+                  className="bg-background"
                 />
-              </div>
+              )}
+
+              {publishPdfUrl && (
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground pt-1 border-t border-border/60">
+                  <span className="truncate font-mono">
+                    {publishPdfFileName || publishPdfUrl}
+                  </span>
+                  {publishPdfFileSize > 0 && (
+                    <span className="font-mono shrink-0">{formatFileSize(publishPdfFileSize)}</span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Additional Journal Options */}
@@ -4019,34 +4430,56 @@ export default function Dashboard() {
       </Dialog>
 
       {/* Add News & Events Modal */}
-      <Dialog open={isAddEventModalOpen} onOpenChange={setIsAddEventModalOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+      <Dialog
+        open={isAddEventModalOpen}
+        onOpenChange={(open) => {
+          setIsAddEventModalOpen(open);
+          if (!open) resetEventForm();
+        }}
+      >
+        <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Add Event</DialogTitle>
+            <DialogTitle className="font-editorial text-xl">
+              {editingEventId ? 'Edit Event' : 'Add Event'}
+            </DialogTitle>
             <DialogDescription>
-              Publish a new medical conference, symposium, or journal announcement.
+              {editingEventId
+                ? 'Update event schedule, venue, description, or banner artwork.'
+                : 'Publish a new medical conference, symposium, or journal announcement.'}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="eventType">Event Type</Label>
-              <Select value={newEventType} onValueChange={(v) => setNewEventType(v || 'Conference')}>
-                <SelectTrigger id="eventType">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Conference">Conference</SelectItem>
-                  <SelectItem value="Symposium">Symposium</SelectItem>
-                  <SelectItem value="Summit">Summit</SelectItem>
-                  <SelectItem value="Workshop">Workshop</SelectItem>
-                  <SelectItem value="Announcement">Announcement</SelectItem>
-                </SelectContent>
-              </Select>
+          <div className="space-y-4 py-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="eventType">Event Type *</Label>
+                <Select value={newEventType} onValueChange={(v) => setNewEventType(v || 'Conference')}>
+                  <SelectTrigger id="eventType">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Conference">Conference</SelectItem>
+                    <SelectItem value="Symposium">Symposium</SelectItem>
+                    <SelectItem value="Summit">Summit</SelectItem>
+                    <SelectItem value="Workshop">Workshop</SelectItem>
+                    <SelectItem value="Announcement">Announcement</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="eventDate">Date &amp; Time *</Label>
+                <Input 
+                  id="eventDate" 
+                  placeholder="e.g. August 12 - 14, 2026"
+                  value={newEventDate}
+                  onChange={(e) => setNewEventDate(e.target.value)}
+                />
+              </div>
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="eventTitle">Event Title</Label>
+              <Label htmlFor="eventTitle">Event Title *</Label>
               <Input 
                 id="eventTitle" 
                 placeholder="e.g. Annual Medical Conference 2026"
@@ -4056,32 +4489,123 @@ export default function Dashboard() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="eventDate">Date & Time</Label>
-              <Input 
-                id="eventDate" 
-                placeholder="e.g. August 12 - 14, 2026"
-                value={newEventDate}
-                onChange={(e) => setNewEventDate(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="eventLocation">Location</Label>
+              <Label htmlFor="eventLocation">Location *</Label>
               <Input 
                 id="eventLocation" 
-                placeholder="e.g. Kampala Serena Hotel"
+                placeholder="e.g. Kampala Serena Hotel, Kampala"
                 value={newEventLocation}
                 onChange={(e) => setNewEventLocation(e.target.value)}
               />
             </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="eventDescription">Description (Optional)</Label>
+              <Textarea
+                id="eventDescription"
+                placeholder="Provide agenda highlights, target audience, CME credits, or keynote themes..."
+                value={newEventDescription}
+                onChange={(e) => setNewEventDescription(e.target.value)}
+                className="min-h-[96px]"
+              />
+            </div>
+
+            {user && (
+              <div className="pt-1 space-y-2">
+                <FileUploadDropzone
+                  compact
+                  label="Event Banner Image (Optional)"
+                  helperText="16:9 JPG, PNG, or WebP · Max 8 MB · Stored in Firebase Cloud Storage"
+                  acceptExtensions={['.png', '.jpg', '.jpeg', '.webp']}
+                  acceptMimeTypes={['image/jpeg', 'image/png', 'image/webp']}
+                  maxSizeMB={8}
+                  autoUpload
+                  existingFileUrl={newEventImageUrl || undefined}
+                  uploadOptions={{
+                    category: 'event_banner',
+                    accessTier: 'public',
+                    ownerUid: user.uid,
+                    ownerName: profile?.displayName || user.email || 'Admin',
+                    linkedEntityType: 'event',
+                    linkedEntityId: editingEventId || `evt-${Date.now()}`,
+                    isDemoMode,
+                  }}
+                  onUploaded={(asset) => {
+                    setNewEventImageUrl(asset.downloadUrl);
+                    setLibraryAssets((prev) => [asset, ...prev]);
+                  }}
+                />
+                {newEventImageUrl && (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() => setNewEventImageUrl('')}
+                    >
+                      Remove banner image
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddEventModalOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setIsAddEventModalOpen(false);
+                resetEventForm();
+              }}
+              disabled={isSavingEvent}
+            >
               Cancel
             </Button>
-            <Button onClick={handleAddEvent} disabled={isSavingEvent || !newEventTitle || !newEventDate || !newEventLocation}>
-              {isSavingEvent ? 'Publishing...' : 'Publish Event'}
+            <Button
+              onClick={handleSaveEvent}
+              disabled={isSavingEvent || !newEventTitle.trim() || !newEventDate.trim() || !newEventLocation.trim()}
+            >
+              {isSavingEvent
+                ? editingEventId
+                  ? 'Saving...'
+                  : 'Publishing...'
+                : editingEventId
+                ? 'Save Changes'
+                : 'Publish Event'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Event Confirmation Modal */}
+      <Dialog
+        open={Boolean(deleteEventTarget)}
+        onOpenChange={(open) => !open && setDeleteEventTarget(null)}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="font-editorial text-xl text-destructive">
+              Delete Event
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete <strong>{deleteEventTarget?.title}</strong>? It will be removed from the News &amp; Events listing immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteEventTarget(null)}
+              disabled={isDeletingEvent}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDeleteEvent}
+              disabled={isDeletingEvent}
+            >
+              {isDeletingEvent ? 'Deleting...' : 'Confirm Delete'}
             </Button>
           </DialogFooter>
         </DialogContent>

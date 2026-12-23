@@ -186,6 +186,15 @@ export default function EventDetail() {
         </div>
 
         <div className="bg-card rounded-xl shadow-sm border border-border overflow-hidden mb-8">
+          {event.imageUrl && (
+            <div className="aspect-[16/7] w-full overflow-hidden border-b border-border bg-muted">
+              <img
+                src={event.imageUrl}
+                alt={event.title}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          )}
           <div className="bg-muted/40 border-b border-border p-8 sm:p-10">
             <div className="mb-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-primary">

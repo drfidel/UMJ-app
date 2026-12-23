@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { FileText, FilterX, ArrowRight } from 'lucide-react';
 import SEO from '@/components/SEO';
-import heroCoverImg from '@/assets/images/hero_journal_cover_1794934077113.jpg';
+import { useSiteAssets } from '@/lib/SiteAssetsContext';
 
 const archiveData = [
   {
@@ -66,6 +66,8 @@ const archiveData = [
 ];
 
 export default function Archive() {
+  const { getAssetUrl } = useSiteAssets();
+  const archiveFeaturedCoverUrl = getAssetUrl('archive_featured_cover');
   const [filterYear, setFilterYear] = useState<string>('All');
   const [filterIssue, setFilterIssue] = useState<string>('All');
   const [filterDateFrom, setFilterDateFrom] = useState<string>('');
@@ -250,7 +252,7 @@ export default function Archive() {
                               >
                                 {issue.isFeaturedCover && (
                                   <img
-                                    src={heroCoverImg}
+                                    src={archiveFeaturedCoverUrl}
                                     alt={`Cover for ${issue.title}`}
                                     referrerPolicy="no-referrer"
                                     className="absolute inset-0 w-full h-full object-cover opacity-35 mix-blend-luminosity"

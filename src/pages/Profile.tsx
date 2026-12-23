@@ -11,10 +11,11 @@ import { Switch } from '@/components/ui/switch';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toast } from 'sonner';
-import { User, Mail, Building, Shield, GraduationCap, FileText, CheckCircle, Clock, CalendarIcon, Link2 } from 'lucide-react';
+import { User, Mail, Building, Shield, GraduationCap, FileText, CheckCircle, Clock, CalendarIcon, Link2, Camera } from 'lucide-react';
 import { Navigate, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import FileUploadDropzone from '@/components/FileUploadDropzone';
 
 export default function Profile() {
   const { user, profile, loading, isDemoMode } = useAuth();
@@ -24,6 +25,8 @@ export default function Profile() {
   const [displayName, setDisplayName] = useState('');
   const [affiliation, setAffiliation] = useState('');
   const [orcid, setOrcid] = useState('');
+  const [photoURL, setPhotoURL] = useState('');
+  const [showAvatarUpload, setShowAvatarUpload] = useState(false);
   const [isUnavailable, setIsUnavailable] = useState(false);
   const [unavailableDate, setUnavailableDate] = useState<Date>();
   
@@ -36,6 +39,7 @@ export default function Profile() {
       setDisplayName(profile.displayName || '');
       setAffiliation(profile.affiliation || '');
       setOrcid(profile.orcid || '');
+      setPhotoURL(profile.photoURL || '');
       setIsUnavailable(profile.isUnavailable || false);
       if (profile.unavailableDate) {
         setUnavailableDate(new Date(profile.unavailableDate));
@@ -115,11 +119,17 @@ export default function Profile() {
 
     setIsSaving(true);
     try {
+      if (isDemoMode) {
+        toast.success('Profile updated (Demo Mode)');
+        setIsEditing(false);
+        return;
+      }
       const userRef = doc(db, 'users', user.uid);
       await updateDoc(userRef, {
         displayName: displayName.trim(),
         affiliation: affiliation.trim(),
         orcid: orcid.trim(),
+        ...(photoURL ? { photoURL } : {}),
         isUnavailable,
         unavailableDate: unavailableDate ? unavailableDate.toISOString() : null,
       });
@@ -132,6 +142,22 @@ export default function Profile() {
       toast.error('Failed to update profile');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleAvatarUploaded = async (downloadUrl: string) => {
+    setPhotoURL(downloadUrl);
+    setShowAvatarUpload(false);
+    if (isDemoMode) {
+      toast.success('Profile photo updated (Demo Mode)');
+      return;
+    }
+    try {
+      await updateDoc(doc(db, 'users', user.uid), { photoURL: downloadUrl });
+      toast.success('Profile photo saved');
+    } catch (err) {
+      console.error('Error saving photoURL:', err);
+      toast.error('Uploaded photo, but could not save to profile.');
     }
   };
 
@@ -173,6 +199,65 @@ export default function Profile() {
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6 space-y-6">
+              {/* Profile Avatar Section */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-border">
+                <div className="flex items-center gap-4">
+                  <div className="relative h-16 w-16 rounded-full overflow-hidden border-2 border-primary/25 bg-primary/10 flex items-center justify-center shrink-0">
+                    {photoURL ? (
+                      <img
+                        src={photoURL}
+                        alt={profile.displayName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="font-editorial text-xl font-bold text-primary">
+                        {(profile.displayName || 'U').charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground">{profile.displayName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Square portrait photo · Max 5 MB · Stored in Firebase Cloud Storage
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowAvatarUpload((prev) => !prev)}
+                >
+                  <Camera className="h-4 w-4 mr-1.5" />
+                  {showAvatarUpload ? 'Hide Uploader' : photoURL ? 'Change Photo' : 'Upload Photo'}
+                </Button>
+              </div>
+
+              {showAvatarUpload && (
+                <div className="pb-4 border-b border-border">
+                  <FileUploadDropzone
+                    compact
+                    label="Upload Profile Portrait"
+                    helperText="JPG, PNG, or WebP · Max 5 MB · Automatically cropped for editorial author profiles"
+                    acceptExtensions={['.png', '.jpg', '.jpeg', '.webp']}
+                    acceptMimeTypes={['image/jpeg', 'image/png', 'image/webp']}
+                    maxSizeMB={5}
+                    autoUpload
+                    existingFileUrl={photoURL || undefined}
+                    uploadOptions={{
+                      category: 'avatar',
+                      accessTier: 'public',
+                      ownerUid: user.uid,
+                      ownerName: profile.displayName || profile.email,
+                      linkedEntityType: 'user',
+                      linkedEntityId: user.uid,
+                      isDemoMode,
+                    }}
+                    onUploaded={(asset) => handleAvatarUploaded(asset.downloadUrl)}
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
                   <Label htmlFor="email" className="flex items-center text-foreground">

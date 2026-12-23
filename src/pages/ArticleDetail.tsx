@@ -59,6 +59,11 @@ import {
   Plus,
   Printer,
   ChevronRight,
+  Paperclip,
+  ExternalLink,
+  Image as ImageIcon,
+  Database,
+  FileText,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import {
@@ -74,6 +79,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import SEO from '@/components/SEO';
 import { CURATED_ARTICLE_MAP, JournalArticle } from '@/data/journalData';
+import { canAccessArticleFile, formatFileSize } from '@/lib/storageService';
 
 interface ArticleResponse {
   id: string;
@@ -533,7 +539,16 @@ export default function ArticleDetail() {
     setTimeout(() => setIsCopied(false), 2000);
   };
 
-  const canViewFullText = Boolean(article.isOpenAccess || isSubscribed);
+  const canViewFullText = canAccessArticleFile(article.isOpenAccess, profile?.role);
+  const hasRealUploadedPdf = Boolean(
+    article.pdfUrl &&
+      /^https?:\/\//i.test(article.pdfUrl) &&
+      !article.pdfUrl.startsWith('https://umaj.ug/articles/')
+  );
+  const resolvedPdfSrc = hasRealUploadedPdf ? article.pdfUrl! : DUMMY_PDF_DATA_URI;
+  const publicSupplementaryFiles = (article.supplementaryFiles || []).filter(
+    (sf) => sf.type !== 'ethics'
+  );
 
   return (
     <div className="bg-background min-h-screen pb-16">
@@ -832,21 +847,39 @@ export default function ArticleDetail() {
                       <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 gap-0">
                         <DialogHeader className="px-6 py-4 border-b border-border">
                           <DialogTitle className="line-clamp-1 pr-8 text-lg">{article.title}</DialogTitle>
-                          <DialogDescription>PDF Preview</DialogDescription>
+                          <DialogDescription>
+                            {article.isOpenAccess !== false ? 'Open Access PDF' : 'Subscriber Edition PDF'}
+                            {article.pdfFileName ? ` · ${article.pdfFileName}` : ''}
+                            {article.pdfFileSize ? ` (${formatFileSize(article.pdfFileSize)})` : ''}
+                          </DialogDescription>
                         </DialogHeader>
                         <div className="flex-1 overflow-hidden bg-muted">
-                          <iframe src={DUMMY_PDF_DATA_URI} title="PDF Preview" className="w-full h-full border-0" />
+                          <iframe src={resolvedPdfSrc} title="PDF Preview" className="w-full h-full border-0" />
                         </div>
-                        <div className="px-6 py-4 border-t border-border bg-card flex justify-end">
+                        <div className="px-6 py-4 border-t border-border bg-card flex justify-end gap-2">
+                          {hasRealUploadedPdf && (
+                            <a
+                              href={resolvedPdfSrc}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={buttonVariants({ variant: 'outline' })}
+                            >
+                              <ExternalLink className="w-4 h-4 mr-2" /> Open in New Tab
+                            </a>
+                          )}
                           <Button
                             variant="outline"
                             onClick={() => {
                               const a = document.createElement('a');
-                              a.href = DUMMY_PDF_DATA_URI;
-                              a.download = `${article.title
-                                .substring(0, 30)
-                                .replace(/[^a-z0-9]/gi, '_')
-                                .toLowerCase()}.pdf`;
+                              a.href = resolvedPdfSrc;
+                              if (hasRealUploadedPdf) a.target = '_blank';
+                              a.rel = 'noopener noreferrer';
+                              a.download =
+                                article.pdfFileName ||
+                                `${article.title
+                                  .substring(0, 30)
+                                  .replace(/[^a-z0-9]/gi, '_')
+                                  .toLowerCase()}.pdf`;
                               a.click();
                             }}
                           >
@@ -861,15 +894,20 @@ export default function ArticleDetail() {
                       className="h-8 text-xs"
                       onClick={() => {
                         const a = document.createElement('a');
-                        a.href = DUMMY_PDF_DATA_URI;
-                        a.download = `${article.title
-                          .substring(0, 30)
-                          .replace(/[^a-z0-9]/gi, '_')
-                          .toLowerCase()}.pdf`;
+                        a.href = resolvedPdfSrc;
+                        if (hasRealUploadedPdf) a.target = '_blank';
+                        a.rel = 'noopener noreferrer';
+                        a.download =
+                          article.pdfFileName ||
+                          `${article.title
+                            .substring(0, 30)
+                            .replace(/[^a-z0-9]/gi, '_')
+                            .toLowerCase()}.pdf`;
                         a.click();
                       }}
                     >
                       <Download className="mr-1.5 h-3.5 w-3.5" /> PDF
+                      {article.pdfFileSize ? ` (${formatFileSize(article.pdfFileSize)})` : ''}
                     </Button>
                   </>
                 ) : (
@@ -1254,6 +1292,61 @@ export default function ArticleDetail() {
                       </p>
                     </section>
                   </div>
+
+                  {/* Supplementary Clinical Figures & Datasets */}
+                  {publicSupplementaryFiles.length > 0 && (
+                    <section className="mt-10 pt-8 border-t border-border space-y-4">
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground flex items-center gap-2">
+                        <Paperclip className="h-4 w-4 text-primary" />
+                        Supplementary Figures &amp; Datasets ({publicSupplementaryFiles.length})
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {publicSupplementaryFiles.map((sf) => (
+                          <div
+                            key={sf.id}
+                            className="rounded-lg border border-border bg-muted/20 p-3.5 flex flex-col justify-between gap-3"
+                          >
+                            {sf.type === 'figure' && sf.fileUrl && (
+                              <div className="overflow-hidden rounded border border-border bg-card max-h-40">
+                                <img
+                                  src={sf.fileUrl}
+                                  alt={sf.label}
+                                  className="w-full h-36 object-cover"
+                                />
+                              </div>
+                            )}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1.5">
+                                  {sf.type === 'figure' ? (
+                                    <ImageIcon className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                                  ) : sf.type === 'dataset' ? (
+                                    <Database className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                  ) : (
+                                    <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                                  )}
+                                  <span className="truncate">{sf.label}</span>
+                                </p>
+                                <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                                  {sf.fileName} · {formatFileSize(sf.fileSize)}
+                                </p>
+                              </div>
+                              <a
+                                href={sf.fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download={sf.fileName}
+                                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                              >
+                                <Download className="h-3.5 w-3.5 mr-1" />
+                                Get
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
                   {/* Disclosures & Ethics */}
                   <section id="sec-disclosures" className="mt-10 pt-8 border-t border-border space-y-3 text-xs text-muted-foreground">

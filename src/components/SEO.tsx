@@ -1,5 +1,5 @@
 import { Helmet } from 'react-helmet-async';
-import ogShareImg from '@/assets/images/og_journal_share_1794934078504.jpg';
+import { useSiteAssets } from '@/lib/SiteAssetsContext';
 
 interface SEOProps {
   title?: string;
@@ -16,8 +16,10 @@ export default function SEO({
   type = 'website',
   name = 'Uganda Medical Journal',
   url = 'https://www.uma.ug',
-  image = ogShareImg,
+  image,
 }: SEOProps) {
+  const { getAssetUrl } = useSiteAssets();
+  const resolvedImage = image || getAssetUrl('og_share_image');
   const fullTitle = title !== name ? `${title} | ${name}` : title;
 
   return (
@@ -29,13 +31,13 @@ export default function SEO({
       <meta property="og:title" content={fullTitle} />
       <meta property="og:description" content={description} />
       <meta property="og:url" content={url} />
-      {image && <meta property="og:image" content={image} />}
+      {resolvedImage && <meta property="og:image" content={resolvedImage} />}
 
       <meta name="twitter:creator" content={name} />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={fullTitle} />
       <meta name="twitter:description" content={description} />
-      {image && <meta name="twitter:image" content={image} />}
+      {resolvedImage && <meta name="twitter:image" content={resolvedImage} />}
 
       <meta name="robots" content="index, follow" />
     </Helmet>

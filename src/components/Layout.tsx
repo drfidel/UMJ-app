@@ -1,5 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
+import { useSiteAssets } from '@/lib/SiteAssetsContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -23,6 +24,8 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, profile, signInWithGoogle, loginAsDemoUser, signOut } = useAuth();
+  const { getAssetUrl } = useSiteAssets();
+  const journalLogoUrl = getAssetUrl('journal_logo');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -72,12 +75,19 @@ export default function Layout() {
       <header className="bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 border-b border-border sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-8 h-16">
-            {/* Zone 1: Single-line Brand Wordmark */}
+            {/* Zone 1: Single-line Brand Wordmark (with optional Firebase-hosted logo) */}
             <Link
               to="/"
-              className="font-editorial text-lg sm:text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+              className="inline-flex items-center gap-2.5 font-editorial text-lg sm:text-xl font-bold tracking-tight text-foreground whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
             >
-              Uganda Medical Journal
+              {journalLogoUrl && (
+                <img
+                  src={journalLogoUrl}
+                  alt="Uganda Medical Journal logo"
+                  className="h-8 w-auto max-w-[120px] object-contain"
+                />
+              )}
+              <span>Uganda Medical Journal</span>
             </Link>
 
             {/* Zone 2: 5 Concise Single-Line Navigation Links */}

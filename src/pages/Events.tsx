@@ -239,7 +239,16 @@ export default function Events() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredEvents.map((event) => (
-              <Card key={event.id} className="border-border bg-card shadow-sm hover:shadow-md transition-shadow flex flex-col">
+              <Card key={event.id} className="border-border bg-card shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden">
+                {event.imageUrl && (
+                  <div className="aspect-video w-full overflow-hidden border-b border-border bg-muted">
+                    <img
+                      src={event.imageUrl}
+                      alt={event.title}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
                 <CardHeader className="pb-3">
                   <span className="text-xs font-semibold uppercase tracking-wider text-primary mb-1.5">{event.type}</span>
                   <CardTitle className="font-editorial text-xl line-clamp-2 leading-snug text-foreground">

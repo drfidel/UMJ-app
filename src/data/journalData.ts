@@ -29,6 +29,21 @@ export interface JournalArticle {
   acceptedAt?: string;
   doi?: string;
   pdfUrl?: string;
+  pdfStoragePath?: string;
+  pdfFileName?: string;
+  pdfFileSize?: number;
+  supplementaryFiles?: {
+    id: string;
+    label: string;
+    type: 'figure' | 'dataset' | 'ethics' | 'appendix';
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+    fileUrl: string;
+    storagePath: string;
+    provider: 'firebase';
+    uploadedAt: string;
+  }[];
   views?: number;
   downloads?: number;
   citations?: number;

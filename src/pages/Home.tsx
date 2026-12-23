@@ -6,10 +6,9 @@ import SEO from '@/components/SEO';
 import { collection, query, getDocs, orderBy, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/lib/AuthContext';
+import { useSiteAssets } from '@/lib/SiteAssetsContext';
 import { CURATED_ARTICLES, JournalArticle } from '@/data/journalData';
 import { format } from 'date-fns';
-import heroCoverImg from '@/assets/images/hero_journal_cover_1794934077113.jpg';
-import researchBannerImg from '@/assets/images/hero_research_banner_1794934079008.jpg';
 
 const FEATURED_SPECIALTIES = [
   'Infectious Diseases',
@@ -28,6 +27,9 @@ export default function Home() {
   const currentIssueToc = CURATED_ARTICLES.slice(0, 3);
 
   const { isDemoMode } = useAuth();
+  const { getAssetUrl } = useSiteAssets();
+  const heroCoverUrl = getAssetUrl('hero_cover');
+  const researchBannerUrl = getAssetUrl('research_banner');
   const [conferences, setConferences] = useState<any[]>([]);
   const [loadingNews, setLoadingNews] = useState(true);
 
@@ -232,7 +234,7 @@ export default function Home() {
               <div className="grid grid-cols-1 sm:grid-cols-12 flex-1">
                 <div className="sm:col-span-5 relative bg-slate-900 min-h-[220px] sm:min-h-full overflow-hidden">
                   <img
-                    src={heroCoverImg}
+                    src={heroCoverUrl}
                     alt="Uganda Medical Journal Volume 45 Issue 3 Cover"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
@@ -398,7 +400,7 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch mb-10">
             <div className="lg:col-span-6 rounded-lg overflow-hidden border border-border bg-muted min-h-[260px]">
               <img
-                src={researchBannerImg}
+                src={researchBannerUrl}
                 alt="Clinician examining microscopy slides alongside medical journals in East Africa"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"

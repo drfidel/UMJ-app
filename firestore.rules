@@ -36,6 +36,14 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'author';
     }
 
+    function hasSubscriberAccess() {
+      return isAuthenticated() && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['subscribed_reader', 'institutional', 'admin', 'editor', 'reviewer', 'author'])
+      );
+    }
+
     function hasRequiredFields(fields) {
       return request.resource.data.keys().hasAll(fields);
     }
@@ -57,25 +65,34 @@ service cloud.firestore {
     // ===============================================================
 
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'role', 'affiliation', 'specialties', 'createdAt']) &&
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'role', 'affiliation', 'specialties', 'orcid', 'isUnavailable', 'unavailableDate', 'bookmarkedArticles', 'registeredEvents', 'createdAt']) &&
              data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
              data.email is string && isValidEmail(data.email) &&
              data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
-             (!('photoURL' in data) || isValidUrl(data.photoURL)) &&
+             (!('photoURL' in data) || data.photoURL == null || data.photoURL == '' || isValidUrl(data.photoURL)) &&
              data.role in ['author', 'reviewer', 'editor', 'admin', 'subscribed_reader', 'unsubscribed_reader', 'institutional'] &&
              (!('affiliation' in data) || (data.affiliation is string && data.affiliation.size() < 200)) &&
              (!('specialties' in data) || (data.specialties is list && data.specialties.size() <= 20)) &&
+             (!('orcid' in data) || (data.orcid is string && data.orcid.size() < 60)) &&
+             (!('isUnavailable' in data) || data.isUnavailable is bool) &&
+             (!('unavailableDate' in data) || data.unavailableDate == null || data.unavailableDate is string) &&
+             (!('bookmarkedArticles' in data) || (data.bookmarkedArticles is list && data.bookmarkedArticles.size() <= 500)) &&
+             (!('registeredEvents' in data) || (data.registeredEvents is list && data.registeredEvents.size() <= 200)) &&
              data.createdAt is string;
     }
 
     function isValidArticle(data) {
-      return hasOnlyAllowedFields(['id', 'title', 'abstract', 'authors', 'keywords', 'pdfUrl', 'doi', 'volume', 'issue', 'publishedAt', 'views', 'downloads', 'citations', 'specialty', 'isOpenAccess', 'articleType', 'featuredPlacement', 'cmeEligible', 'readTime']) &&
+      return hasOnlyAllowedFields(['id', 'title', 'abstract', 'authors', 'keywords', 'pdfUrl', 'pdfStoragePath', 'pdfFileName', 'pdfFileSize', 'supplementaryFiles', 'doi', 'volume', 'issue', 'publishedAt', 'views', 'downloads', 'citations', 'specialty', 'isOpenAccess', 'articleType', 'featuredPlacement', 'cmeEligible', 'readTime']) &&
              data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
              data.title is string && data.title.size() > 0 && data.title.size() < 500 &&
              data.abstract is string && data.abstract.size() > 0 && data.abstract.size() < 5000 &&
              data.authors is list && data.authors.size() > 0 && data.authors.size() <= 50 &&
              (!('keywords' in data) || (data.keywords is list && data.keywords.size() <= 20)) &&
              data.pdfUrl is string && isValidUrl(data.pdfUrl) &&
+             (!('pdfStoragePath' in data) || (data.pdfStoragePath is string && data.pdfStoragePath.size() < 500)) &&
+             (!('pdfFileName' in data) || (data.pdfFileName is string && data.pdfFileName.size() < 250)) &&
+             (!('pdfFileSize' in data) || (data.pdfFileSize is number && data.pdfFileSize >= 0)) &&
+             (!('supplementaryFiles' in data) || (data.supplementaryFiles is list && data.supplementaryFiles.size() <= 25)) &&
              (!('doi' in data) || (data.doi is string && data.doi.size() < 100)) &&
              data.volume is number && data.volume > 0 &&
              data.issue is number && data.issue > 0 &&
@@ -92,7 +109,7 @@ service cloud.firestore {
     }
 
     function isValidSubmission(data) {
-      return hasOnlyAllowedFields(['id', 'authorUid', 'title', 'abstract', 'coAuthors', 'keywords', 'fileUrl', 'status', 'submittedAt', 'updatedAt', 'editorFeedback', 'specialty']) &&
+      return hasOnlyAllowedFields(['id', 'authorUid', 'title', 'abstract', 'coAuthors', 'keywords', 'fileUrl', 'fileName', 'fileSize', 'storagePath', 'versions', 'supplementaryFiles', 'coverLetter', 'status', 'submittedAt', 'updatedAt', 'editorFeedback', 'specialty']) &&
              data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
              data.authorUid is string && data.authorUid.size() > 0 && data.authorUid.size() < 100 &&
              data.title is string && data.title.size() > 0 && data.title.size() < 500 &&
@@ -100,6 +117,12 @@ service cloud.firestore {
              (!('coAuthors' in data) || (data.coAuthors is list && data.coAuthors.size() <= 50)) &&
              (!('keywords' in data) || (data.keywords is list && data.keywords.size() <= 20)) &&
              data.fileUrl is string && isValidUrl(data.fileUrl) &&
+             (!('fileName' in data) || (data.fileName is string && data.fileName.size() < 250)) &&
+             (!('fileSize' in data) || (data.fileSize is number && data.fileSize >= 0)) &&
+             (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() < 500)) &&
+             (!('versions' in data) || (data.versions is list && data.versions.size() <= 30)) &&
+             (!('supplementaryFiles' in data) || (data.supplementaryFiles is list && data.supplementaryFiles.size() <= 25)) &&
+             (!('coverLetter' in data) || (data.coverLetter is string && data.coverLetter.size() < 10000)) &&
              data.status in ['submitted', 'under_review', 'accepted', 'rejected', 'revision_requested'] &&
              data.submittedAt is string &&
              data.updatedAt is string &&
@@ -128,6 +151,41 @@ service cloud.firestore {
              data.read is bool &&
              data.createdAt is string &&
              (!('link' in data) || data.link is string);
+    }
+
+    function isValidFileAsset(data) {
+      return hasOnlyAllowedFields(['id', 'fileName', 'originalName', 'mimeType', 'sizeBytes', 'provider', 'category', 'accessTier', 'downloadUrl', 'storagePath', 'ownerUid', 'ownerName', 'linkedEntityType', 'linkedEntityId', 'versionNumber', 'uploadedAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 120 &&
+             data.fileName is string && data.fileName.size() > 0 && data.fileName.size() < 200 &&
+             data.originalName is string && data.originalName.size() > 0 && data.originalName.size() < 250 &&
+             data.mimeType is string && data.mimeType.size() > 0 && data.mimeType.size() < 150 &&
+             data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 52428800 &&
+             data.provider == 'firebase' &&
+             data.category in ['site_branding', 'site_banner', 'template', 'manuscript', 'published_pdf', 'supplementary_figure', 'supplementary_dataset', 'ethics_approval', 'avatar', 'event_banner'] &&
+             data.accessTier in ['public', 'open_access', 'subscription', 'private'] &&
+             data.downloadUrl is string && isValidUrl(data.downloadUrl) &&
+             data.storagePath is string && data.storagePath.size() > 0 && data.storagePath.size() < 550 &&
+             data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() < 120 &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() < 150)) &&
+             (!('linkedEntityType' in data) || data.linkedEntityType in ['site', 'submission', 'article', 'user', 'event', 'library']) &&
+             (!('linkedEntityId' in data) || (data.linkedEntityId is string && data.linkedEntityId.size() < 150)) &&
+             (!('versionNumber' in data) || (data.versionNumber is number && data.versionNumber >= 1)) &&
+             data.uploadedAt is string;
+    }
+
+    function isValidSiteAsset(data) {
+      return hasOnlyAllowedFields(['slotKey', 'label', 'category', 'downloadUrl', 'storagePath', 'fileName', 'mimeType', 'sizeBytes', 'updatedAt', 'updatedByUid', 'updatedByName']) &&
+             data.slotKey in ['journal_logo', 'hero_cover', 'research_banner', 'og_share_image', 'archive_featured_cover', 'template_word_docx', 'template_latex_zip'] &&
+             data.label is string && data.label.size() > 0 && data.label.size() < 120 &&
+             data.category in ['site_branding', 'site_banner', 'template'] &&
+             data.downloadUrl is string && isValidUrl(data.downloadUrl) &&
+             data.storagePath is string && data.storagePath.size() > 0 && data.storagePath.size() < 550 &&
+             data.fileName is string && data.fileName.size() > 0 && data.fileName.size() < 250 &&
+             data.mimeType is string && data.mimeType.size() > 0 && data.mimeType.size() < 150 &&
+             data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 52428800 &&
+             data.updatedAt is string &&
+             data.updatedByUid is string && data.updatedByUid.size() > 0 && data.updatedByUid.size() < 120 &&
+             (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() < 150));
     }
 
     // ===============================================================
@@ -180,7 +238,7 @@ service cloud.firestore {
         resource.data.authorUid == request.auth.uid || 
         isAdmin() ||
         isEditor() ||
-        (isReviewer() && exists(/databases/$(database)/documents/reviews/$(request.auth.uid + '_' + submissionId))) // Simplified check for reviewer access
+        (isReviewer() && exists(/databases/$(database)/documents/reviews/$(request.auth.uid + '_' + submissionId)))
       );
       
       allow list: if isAuthenticated() && (
@@ -234,6 +292,39 @@ service cloud.firestore {
                     
       allow delete: if isAdmin();
     }
+
+    match /file_assets/{assetId} {
+      // Public/Open Access assets are readable by all; subscription assets require subscriber/staff role; private assets require owner/admin/editor
+      allow read: if resource.data.accessTier in ['public', 'open_access'] ||
+                     (resource.data.accessTier == 'subscription' && hasSubscriberAccess()) ||
+                     (isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin() || isEditor()));
+
+      // Authenticated users can register their own uploads; admins and editors can register any editorial upload
+      allow create: if isAuthenticated() &&
+                    isValidFileAsset(request.resource.data) &&
+                    (request.resource.data.ownerUid == request.auth.uid || isAdmin() || isEditor());
+
+      // Admins and editors can update file metadata (e.g., tier or linked article)
+      allow update: if (isAdmin() || isEditor()) &&
+                    isValidFileAsset(request.resource.data) &&
+                    request.resource.data.id == resource.data.id;
+
+      // Admins and editors can delete any asset; owners can delete their own non-published uploads
+      allow delete: if isAdmin() || isEditor() ||
+                    (isAuthenticated() && resource.data.ownerUid == request.auth.uid && resource.data.category in ['avatar', 'manuscript', 'supplementary_figure', 'supplementary_dataset', 'ethics_approval']);
+    }
+
+    match /site_assets/{slotKey} {
+      // Public website branding, banners, and manuscript templates are readable by all visitors
+      allow read: if true;
+
+      // Only admins and editors can upload, replace, or reset website assets
+      allow create, update: if (isAdmin() || isEditor()) &&
+                            isValidSiteAsset(request.resource.data) &&
+                            request.resource.data.slotKey == slotKey;
+      allow delete: if isAdmin() || isEditor();
+    }
+
     match /events/{eventId} {
       allow read: if true;
       allow create, delete: if isAdmin() || isEditor();
